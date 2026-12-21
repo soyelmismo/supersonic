@@ -182,6 +182,7 @@ func (a *ArtistPage) Save() SavedPage {
 		a.pool.Release(util.WidgetTypeTracklist, tl)
 	}
 	a.header.artistPage = nil
+	a.header.artistImage.SetImage(nil, false)
 	a.pool.Release(util.WidgetTypeArtistPageHeader, a.header)
 	if a.albumGrid != nil {
 		s.gridScrollPos = a.albumGrid.GetScrollOffset()

@@ -129,6 +129,7 @@ func (a *AlbumPage) Save() SavedPage {
 	s.sort = a.tracklist.Sorting()
 	s.scroll = a.tracklist.GetScrollOffset()
 	a.header.page = nil
+	a.header.cover.SetImage(nil, false)
 	a.pool.Release(util.WidgetTypeAlbumPageHeader, a.header)
 	a.tracklist.Clear()
 	a.pool.Release(util.WidgetTypeCompactTracklist, a.tracklist)
