@@ -5,7 +5,16 @@ package backend
 /*
 #ifdef __GLIBC__
 #include <malloc.h>
+static int glibc_tuned = 0;
+
+// Run as early as possible (before Go/CGo/Mesa/GTK/libmpv spawn worker threads)
+// so glibc does not create extra 64 MiB per-thread malloc arenas at startup.
+__attribute__((constructor(101)))
 static void init_glibc_tuning(void) {
+    if (glibc_tuned) {
+        return;
+    }
+    glibc_tuned = 1;
     // Limit per-thread malloc arenas to prevent multi-hundred-MiB C heap
     // fragmentation across Go/CGo/libmpv/OpenGL threads.
     mallopt(M_ARENA_MAX, 2);
