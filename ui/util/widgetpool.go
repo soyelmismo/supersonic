@@ -25,9 +25,17 @@ const (
 )
 
 const (
-	multipleItemsExpiry = 2 * time.Minute
-	singleItemExpiry    = 5 * time.Minute
+	multipleItemsExpiry = 30 * time.Second
+	singleItemExpiry    = 60 * time.Second
+	poolCleanupInterval = 30 * time.Second
 )
+
+func maxPooledForType(typ WidgetType) int {
+	if typ == WidgetTypeGridView {
+		return 2
+	}
+	return 1
+}
 
 // A pool to share commonly-used widgets across pages to reduce
 // creation of new widgets and memory allocations.
@@ -46,7 +54,7 @@ func NewWidgetPool(ctx context.Context) *WidgetPool {
 		pools: make([][]pooledWidget, numWidgetTypes),
 	}
 	go func() {
-		t := time.NewTicker(2 * time.Minute)
+		t := time.NewTicker(poolCleanupInterval)
 		defer t.Stop()
 		for {
 			select {
@@ -79,8 +87,14 @@ func (w *WidgetPool) Obtain(typ WidgetType) fyne.CanvasObject {
 // The widget must not be modified by the releaser after release,
 // since it may be Obtained for a new use at any time.
 func (w *WidgetPool) Release(typ WidgetType, wid fyne.CanvasObject) {
+	if wid == nil {
+		return
+	}
 	w.mut.Lock()
 	defer w.mut.Unlock()
+	if len(w.pools[typ]) >= maxPooledForType(typ) {
+		return
+	}
 	w.pools[typ] = append(w.pools[typ], pooledWidget{
 		widget:     wid,
 		releasedAt: time.Now().UnixMilli(),
@@ -104,6 +118,10 @@ func (w *WidgetPool) cleanUpExpiredItems() {
 			}
 		}
 		// re-assign non-expired items back to this widget type pool
-		w.pools[widTyp] = newP
+		if len(newP) == 0 {
+			w.pools[widTyp] = nil
+		} else {
+			w.pools[widTyp] = newP
+		}
 	}
 }

@@ -52,6 +52,12 @@ type CanShowPlayQueue interface {
 	OnPlayQueueChange()
 }
 
+type CanShowPlaybackState interface {
+	OnPlaybackStateChange()
+}
+
+const maxHistoryEntries = 25
+
 type BrowsingPane struct {
 	widget.BaseWidget
 
@@ -72,6 +78,9 @@ func NewBrowsingPane(app *backend.PlaybackManager, contr *controller.Controller,
 	b.playbackManager.OnSongChange(b.onSongChange)
 	b.playbackManager.OnPlayTimeUpdate(b.onPlayTimeUpdate)
 	b.playbackManager.OnQueueChange(b.onQueueChange)
+	b.playbackManager.OnPaused(b.onPlaybackStateChange)
+	b.playbackManager.OnPlaying(b.onPlaybackStateChange)
+	b.playbackManager.OnStopped(b.onPlaybackStateChange)
 	bkgrnd := myTheme.NewThemedRectangle(myTheme.ColorNamePageBackground)
 	b.pageContainer = container.NewStack(bkgrnd, layout.NewSpacer())
 	return b
@@ -208,6 +217,17 @@ func (b *BrowsingPane) onQueueChange() {
 	})
 }
 
+func (b *BrowsingPane) onPlaybackStateChange() {
+	fyne.Do(func() {
+		if b.curPage == nil {
+			return
+		}
+		if p, ok := b.curPage.(CanShowPlaybackState); ok {
+			p.OnPlaybackStateChange()
+		}
+	})
+}
+
 func (b *BrowsingPane) addPageToHistory(p Page, truncate bool) {
 	if truncate {
 		// allow garbage collection of pages that will be removed from the history
@@ -222,6 +242,18 @@ func (b *BrowsingPane) addPageToHistory(p Page, truncate bool) {
 		b.history = append(b.history, p.Save())
 	}
 	b.historyIdx++
+	if truncate && len(b.history) > maxHistoryEntries {
+		excess := len(b.history) - maxHistoryEntries
+		copy(b.history, b.history[excess:])
+		for i := maxHistoryEntries; i < len(b.history); i++ {
+			b.history[i] = nil
+		}
+		b.history = b.history[:maxHistoryEntries]
+		b.historyIdx -= excess
+		if b.historyIdx < 0 {
+			b.historyIdx = 0
+		}
+	}
 }
 
 func (b *BrowsingPane) CanGoBack() bool {

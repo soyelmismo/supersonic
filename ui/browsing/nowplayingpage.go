@@ -102,11 +102,6 @@ func NewNowPlayingPage(
 	a := &NowPlayingPage{nowPlayingPageState: state}
 	a.ExtendBaseWidget(a)
 
-	doFmtStatus := util.FyneDoFunc(a.formatStatusLine)
-	pm.OnPaused(doFmtStatus)
-	pm.OnPlaying(doFmtStatus)
-	pm.OnStopped(doFmtStatus)
-
 	a.card = widgets.NewLargeNowPlayingCard()
 	a.card.OnAlbumNameTapped = func() {
 		contr.NavigateTo(controller.AlbumRoute(a.nowPlaying.Metadata().AlbumID))
@@ -258,11 +253,44 @@ func (a *NowPlayingPage) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(a.container)
 }
 
+func (a *NowPlayingPage) OnPlaybackStateChange() {
+	a.formatStatusLine()
+}
+
+var _ CanShowPlaybackState = (*NowPlayingPage)(nil)
+
 func (a *NowPlayingPage) Save() SavedPage {
 	if a.imageLoadCancel != nil {
 		a.imageLoadCancel()
+		a.imageLoadCancel = nil
+	}
+	if a.relatedFetchCancel != nil {
+		a.relatedFetchCancel()
+		a.relatedFetchCancel = nil
 	}
 	a.alreadyLoaded = false
+	a.curCoverArt = ""
+	a.nowPlaying = nil
+	a.curLyrics = nil
+	a.curLyricsID = ""
+	a.curRelatedID = ""
+	a.queue = nil
+	a.related = nil
+	if a.backgroundImgA != nil {
+		a.backgroundImgA.Image = nil
+	}
+	if a.backgroundImgB != nil {
+		a.backgroundImgB.Image = nil
+	}
+	if a.card != nil {
+		a.card.SetCoverImage(nil)
+	}
+	if a.queueList != nil {
+		a.queueList.SetItems(nil)
+	}
+	if a.relatedList != nil {
+		a.relatedList.SetItems(nil)
+	}
 	nps := a.nowPlayingPageState
 	a.pool.Release(util.WidgetTypeNowPlayingPage, a)
 	return &nps

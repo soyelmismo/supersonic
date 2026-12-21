@@ -112,11 +112,13 @@ func (p *Player) Init(maxCacheMB int) error {
 		m.SetOptionString("force-seekable", "yes")
 		m.SetOptionString("terminal", "no")
 
-		// limit in-memory cache size
-		maxBackMB := maxCacheMB / 3
-		maxForwardMB := maxBackMB + maxBackMB
+		// limit in-memory cache size and prevent mpv from hoarding large C buffers
+		maxBackMB := max(maxCacheMB/3, 1)
+		maxForwardMB := max(maxCacheMB-maxBackMB, 2)
 		m.SetOptionString("demuxer-max-bytes", fmt.Sprintf("%dMiB", maxForwardMB))
 		m.SetOptionString("demuxer-max-back-bytes", fmt.Sprintf("%dMiB", maxBackMB))
+		m.SetOptionString("cache-secs", "20")
+		m.SetOptionString("demuxer-donate-buffer", "no")
 
 		if p.vol < 0 {
 			p.vol = 100

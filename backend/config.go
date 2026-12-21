@@ -281,7 +281,7 @@ func DefaultConfig(appVersionTag string) *Config {
 			// "auto" is the name to pass to MPV for autoselecting the output device
 			AudioDeviceName:       "auto",
 			AudioExclusive:        false,
-			InMemoryCacheSizeMB:   30,
+			InMemoryCacheSizeMB:   12,
 			Volume:                100,
 			EqualizerEnabled:      false,
 			EqualizerType:         "ISO15Band",

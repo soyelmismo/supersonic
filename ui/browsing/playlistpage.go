@@ -154,6 +154,9 @@ func (a *PlaylistPage) Save() SavedPage {
 	p := a.playlistPageState
 	p.trackSort = a.tracklist.Sorting()
 	p.scroll = a.tracklist.GetScrollOffset()
+	a.header.page = nil
+	a.header.playlistInfo = nil
+	a.header.image.SetImage(nil, false)
 	p.widgetPool.Release(util.WidgetTypePlaylistPageHeader, a.header)
 	a.tracklist.Clear()
 	a.tracklist.OnReorderTracks = nil

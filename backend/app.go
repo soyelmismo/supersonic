@@ -181,6 +181,9 @@ func StartupApp(appName, displayAppName, appVersion, appVersionTag, latestReleas
 	autoEQTimeout := time.Duration(a.Config.Application.RequestTimeoutSeconds) * time.Second
 	a.AutoEQManager = NewAutoEQManager(filepath.Join(cacheDir, "autoeq"), autoEQTimeout)
 
+	// Periodically return unused Go and C heap pages to the OS
+	StartMemoryReclaimer(a.bgrndCtx, DefaultMemoryReclaimInterval)
+
 	// Periodically scan for remote players
 	go a.PlaybackManager.ScanRemotePlayers(a.bgrndCtx, true /*fastScan*/)
 	go func() {
@@ -291,6 +294,7 @@ func (a *App) ClearCaches() {
 		}
 	}
 	a.ImageManager.ClearInMemoryCache()
+	ReclaimMemory()
 }
 
 func checkPortablePath() string {
@@ -366,7 +370,7 @@ func (a *App) callOnExit() error {
 func (a *App) initMPV() error {
 	p := mpv.NewWithClientName(a.appName)
 	c := a.Config.LocalPlayback
-	c.InMemoryCacheSizeMB = clamp(c.InMemoryCacheSizeMB, 10, 500)
+	c.InMemoryCacheSizeMB = clamp(c.InMemoryCacheSizeMB, 6, 500)
 	if err := p.Init(c.InMemoryCacheSizeMB); err != nil {
 		return fmt.Errorf("failed to initialize mpv player: %s", err.Error())
 	}
