@@ -49,6 +49,9 @@ func main() {
 	}
 	// rest of flag actions are handled in backend.StartupApp
 
+	// Configure Go GC/memory soft limit and glibc arena limits before initializing libmpv/Fyne
+	backend.InitMemoryTuning()
+
 	myApp, err := backend.StartupApp(res.AppName, res.DisplayName, res.AppVersion, res.AppVersionTag, res.LatestReleaseURL)
 	if err != nil {
 		if err != backend.ErrAnotherInstance {
