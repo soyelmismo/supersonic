@@ -10,8 +10,9 @@ import (
 )
 
 type CacheItem struct {
-	val image.Image
-	ttl time.Duration
+	val       image.Image
+	ttl       time.Duration
+	sizeBytes int64
 
 	// unix time
 	expiresAt    int64
@@ -29,6 +30,7 @@ type CacheItem struct {
 type ImageCache struct {
 	MinSize    int
 	MaxSize    int
+	MaxBytes   int64 // optional byte budget for decoded images; 0 disables byte-based eviction
 	DefaultTTL time.Duration
 
 	// Sets a callback that is invoked whenever the periodic
@@ -37,8 +39,37 @@ type ImageCache struct {
 	// that are run on the same schedule.
 	OnEvictTaskRan func()
 
-	mu    sync.RWMutex
-	cache map[string]CacheItem
+	mu         sync.RWMutex
+	cache      map[string]CacheItem
+	totalBytes int64
+}
+
+// estimateImageBytes returns an approximate decoded memory footprint in bytes.
+func estimateImageBytes(img image.Image) int64 {
+	if img == nil {
+		return 0
+	}
+	switch m := img.(type) {
+	case *image.RGBA:
+		return int64(len(m.Pix))
+	case *image.NRGBA:
+		return int64(len(m.Pix))
+	case *image.RGBA64:
+		return int64(len(m.Pix))
+	case *image.NRGBA64:
+		return int64(len(m.Pix))
+	case *image.Gray:
+		return int64(len(m.Pix))
+	case *image.Gray16:
+		return int64(len(m.Pix))
+	case *image.Paletted:
+		return int64(len(m.Pix))
+	case *image.YCbCr:
+		return int64(len(m.Y) + len(m.Cb) + len(m.Cr))
+	default:
+		b := img.Bounds()
+		return int64(b.Dx()) * int64(b.Dy()) * 4
+	}
 }
 
 // ErrNotFound is returned when a requested cache item does not exist.
@@ -58,24 +89,37 @@ func (i *ImageCache) SetWithTTL(key string, val image.Image, ttl time.Duration) 
 	i.mu.Lock()
 	defer i.mu.Unlock()
 
+	if i.cache == nil {
+		i.cache = make(map[string]CacheItem)
+	}
 	now := time.Now().Unix()
+	itemBytes := estimateImageBytes(val)
 	if v, ok := i.cache[key]; ok {
+		i.totalBytes -= v.sizeBytes
 		v.val = val
 		v.ttl = ttl
+		v.sizeBytes = itemBytes
 		v.expiresAt = time.Now().Add(v.ttl).Unix()
 		v.lastAccessed = now
 		i.cache[key] = v // Update the map with modified struct
+		i.totalBytes += itemBytes
+		for i.MaxBytes > 0 && len(i.cache) > 1 && i.totalBytes > i.MaxBytes {
+			i.evictOneExcluding(key)
+		}
 		return
 	}
-	if len(i.cache) == i.MaxSize {
+	for (i.MaxSize > 0 && len(i.cache) >= i.MaxSize) ||
+		(i.MaxBytes > 0 && len(i.cache) > 0 && i.totalBytes+itemBytes > i.MaxBytes) {
 		i.evictOne()
 	}
 	i.cache[key] = CacheItem{
 		val:          val,
 		ttl:          ttl,
+		sizeBytes:    itemBytes,
 		expiresAt:    time.Now().Add(ttl).Unix(),
 		lastAccessed: now,
 	}
+	i.totalBytes += itemBytes
 }
 
 // Set stores an image in the cache with the default TTL.
@@ -165,19 +209,35 @@ func (i *ImageCache) Clear() {
 	defer i.mu.Unlock()
 
 	i.cache = make(map[string]CacheItem)
+	i.totalBytes = 0
+}
+
+// Stats returns the current item count and approximate decoded bytes held in cache.
+func (i *ImageCache) Stats() (count int, bytes int64) {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return len(i.cache), i.totalBytes
 }
 
 // must be called when rwmutex is already acquired for writing
 func (i *ImageCache) evictOne() {
+	i.evictOneExcluding("")
+}
+
+func (i *ImageCache) evictOneExcluding(excludeKey string) {
 	now := time.Now().Unix()
 	var lruKey string
 	lruTime := now + 1 // Initialize to future time so any item will be less
 	var lruExpiredKey string
 	lruExpiredTime := now + 1 // Initialize to future time
 	hasExpired := false
+	hasAny := false
 
 	// Single pass through the cache to find both LRU expired and LRU items
 	for k, v := range i.cache {
+		if excludeKey != "" && k == excludeKey {
+			continue
+		}
 		if v.expiresAt < now {
 			// This item is expired
 			if v.lastAccessed < lruExpiredTime {
@@ -187,18 +247,27 @@ func (i *ImageCache) evictOne() {
 			}
 		}
 		// Track LRU regardless of expiration
-		if v.lastAccessed < lruTime {
+		if !hasAny || v.lastAccessed < lruTime {
 			lruTime = v.lastAccessed
 			lruKey = k
+			hasAny = true
 		}
 	}
 
+	var delKey string
 	if hasExpired {
-		// Prefer deleting LRU expired item
-		delete(i.cache, lruExpiredKey)
+		delKey = lruExpiredKey
+	} else if hasAny {
+		delKey = lruKey
 	} else {
-		// No expired items, delete LRU non-expired item
-		delete(i.cache, lruKey)
+		return
+	}
+	if item, ok := i.cache[delKey]; ok {
+		i.totalBytes -= item.sizeBytes
+		if i.totalBytes < 0 {
+			i.totalBytes = 0
+		}
+		delete(i.cache, delKey)
 	}
 }
 
@@ -276,6 +345,10 @@ func (i *ImageCache) EvictExpired() {
 		// during the interim when we don't hold the lock, some expired items
 		// could have been re-set, so check expiry again
 		if item, ok := i.cache[key]; ok && item.expiresAt < now {
+			i.totalBytes -= item.sizeBytes
+			if i.totalBytes < 0 {
+				i.totalBytes = 0
+			}
 			delete(i.cache, key)
 		}
 	}

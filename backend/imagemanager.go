@@ -15,17 +15,22 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"github.com/20after4/configdir"
+	"github.com/boxes-ltd/imaging"
 	"github.com/google/uuid"
 )
 
 const (
-	coverArtThumbnailSize = 300
-	cachedImageValidTime  = 24 * time.Hour
-	fullSizeCoverExpires  = 5 * time.Minute
+	coverArtThumbnailSize  = 300
+	maxArtistImageSize     = 600
+	maxFullSizeCoverDim    = 1000
+	cachedImageValidTime   = 24 * time.Hour
+	fullSizeCoverExpires   = 30 * time.Second
+	thumbnailCacheMaxBytes = 12 * 1024 * 1024 // 12 MiB cap for decoded thumbnails
 
 	maxConcurrentServerFetches = 5
 	defaultDiskCacheSizeBytes  = 50 * 1_048_576
@@ -39,6 +44,7 @@ type ImageManager struct {
 	baseCacheDir   string
 	thumbnailCache ImageCache
 
+	fullCoverMu                   sync.Mutex
 	cachedFullSizeCover           image.Image
 	cachedFullSizeCoverID         string
 	cachedFullSizeCoverAccessedAt int64 // unixMillis
@@ -59,9 +65,10 @@ func NewImageManager(ctx context.Context, s *ServerManager, baseCacheDir string)
 		s:            s,
 		baseCacheDir: baseCacheDir,
 		thumbnailCache: ImageCache{
-			MinSize:    24,
-			MaxSize:    150,
-			DefaultTTL: 1 * time.Minute,
+			MinSize:    8,
+			MaxSize:    48,
+			MaxBytes:   thumbnailCacheMaxBytes,
+			DefaultTTL: 30 * time.Second,
 		},
 		maxOnDiskCacheSizeBytes: defaultDiskCacheSizeBytes,
 		serverFetchSema:         make(chan any, maxConcurrentServerFetches),
@@ -71,7 +78,7 @@ func NewImageManager(ctx context.Context, s *ServerManager, baseCacheDir string)
 		i.clearFullSizeCoverIfExpired()
 		i.pruneOnDiskCache()
 	}
-	i.thumbnailCache.Init(ctx, 2*time.Minute)
+	i.thumbnailCache.Init(ctx, 30*time.Second)
 	return i
 }
 
@@ -120,10 +127,19 @@ func (i *ImageManager) GetCoverThumbnail(coverID string) (image.Image, error) {
 
 // GetFullSizeCoverArt fetches the full size cover image for the given coverID.
 // It blocks until the fetch is complete.
-func (i *ImageManager) GetFullSizeCoverArt(coverID string) (image.Image, error) {
-	if i.cachedFullSizeCoverID == coverID {
+func (i *ImageManager) getCachedFullSizeCover(coverID string) (image.Image, bool) {
+	i.fullCoverMu.Lock()
+	defer i.fullCoverMu.Unlock()
+	if i.cachedFullSizeCoverID == coverID && i.cachedFullSizeCover != nil {
 		i.cachedFullSizeCoverAccessedAt = time.Now().UnixMilli()
-		return i.cachedFullSizeCover, nil
+		return i.cachedFullSizeCover, true
+	}
+	return nil, false
+}
+
+func (i *ImageManager) GetFullSizeCoverArt(coverID string) (image.Image, error) {
+	if img, ok := i.getCachedFullSizeCover(coverID); ok {
+		return img, nil
 	}
 	return i.getFullSizeCoverArtFromServer(context.Background(), coverID, nil)
 }
@@ -135,10 +151,9 @@ func (i *ImageManager) GetFullSizeCoverArt(coverID string) (image.Image, error) 
 func (i *ImageManager) GetFullSizeCoverArtAsync(coverID string, cb func(image.Image, error)) context.CancelFunc {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		if i.cachedFullSizeCoverID == coverID {
-			i.cachedFullSizeCoverAccessedAt = time.Now().UnixMilli()
+		if img, ok := i.getCachedFullSizeCover(coverID); ok {
 			if ctx.Err() == nil {
-				cb(i.cachedFullSizeCover, nil)
+				cb(img, nil)
 			}
 		} else {
 			i.getFullSizeCoverArtFromServer(ctx, coverID, cb)
@@ -169,7 +184,11 @@ func (i *ImageManager) GetCoverArtPath(coverID string) (string, error) {
 
 // GetCachedArtistImage returns the artist image for the given artistID from the on-disc cache, if it exists.
 func (i *ImageManager) GetCachedArtistImage(artistID string) (image.Image, bool) {
-	return i.loadLocalImage(i.filePathForArtistImage(artistID))
+	img, ok := i.loadLocalImage(i.filePathForArtistImage(artistID))
+	if ok {
+		img = downscaleIfLarger(img, maxArtistImageSize)
+	}
+	return img, ok
 }
 
 // FetchAndCacheArtistImage fetches the artist image for the given artistID from the server,
@@ -223,7 +242,7 @@ func (i *ImageManager) fetchRemoteArtistImage(url string) (image.Image, error) {
 	if err == nil {
 		im, _, err := image.Decode(bytes.NewReader(res.Content()))
 		if err == nil {
-			return im, nil
+			return downscaleIfLarger(im, maxArtistImageSize), nil
 		}
 		return nil, err
 	}
@@ -237,6 +256,7 @@ func (i *ImageManager) fetchAndCacheCoverFromDiskOrServer(ctx context.Context, c
 		if s, err := os.Stat(path); err == nil {
 			go i.checkRefreshLocalCover(s, coverID, ttl)
 			if img, ok := i.loadLocalImage(path); ok {
+				img = downscaleIfLarger(img, coverArtThumbnailSize)
 				i.thumbnailCache.SetWithTTL(coverID, img, ttl)
 				if ctx.Err() == nil && cb != nil {
 					cb(img, nil)
@@ -264,11 +284,13 @@ func (i *ImageManager) fetchAndCacheCoverFromServer(ctx context.Context, coverID
 	case i.serverFetchSema <- struct{}{}: // acquire
 		server := i.s.Server
 		if server == nil {
+			<-i.serverFetchSema // release
 			return nil, errors.New("logged out")
 		}
 		img, err := server.GetCoverArt(coverID, coverArtThumbnailSize)
 		<-i.serverFetchSema // release
 		if err == nil {
+			img = downscaleIfLarger(img, coverArtThumbnailSize)
 			if i.ensureCoverCacheDir() != "" {
 				_ = i.writeJpeg(img, i.filePathForCover(coverID))
 			}
@@ -296,14 +318,18 @@ func (i *ImageManager) getFullSizeCoverArtFromServer(ctx context.Context, coverI
 	case i.serverFetchSema <- struct{}{}: // acquire
 		server := i.s.Server
 		if server == nil {
+			<-i.serverFetchSema // release
 			return nil, errors.New("logged out")
 		}
 		im, err := server.GetCoverArt(coverID, 0)
 		<-i.serverFetchSema // release
 		if err == nil {
+			im = downscaleIfLarger(im, maxFullSizeCoverDim)
+			i.fullCoverMu.Lock()
 			i.cachedFullSizeCover = im
 			i.cachedFullSizeCoverID = coverID
 			i.cachedFullSizeCoverAccessedAt = time.Now().UnixMilli()
+			i.fullCoverMu.Unlock()
 		}
 		if ctx.Err() == nil && cb != nil {
 			cb(im, err)
@@ -350,15 +376,35 @@ func (i *ImageManager) loadLocalImage(path string) (image.Image, bool) {
 }
 
 func (i *ImageManager) clearFullSizeCoverIfExpired() {
+	i.fullCoverMu.Lock()
+	defer i.fullCoverMu.Unlock()
+	if i.cachedFullSizeCover == nil {
+		return
+	}
 	now := time.Now().UnixMilli()
 	if now-i.cachedFullSizeCoverAccessedAt > fullSizeCoverExpires.Milliseconds() {
-		i.clearFullSizeCover()
+		i.cachedFullSizeCoverID = ""
+		i.cachedFullSizeCover = nil
 	}
 }
 
 func (i *ImageManager) clearFullSizeCover() {
+	i.fullCoverMu.Lock()
 	i.cachedFullSizeCoverID = ""
 	i.cachedFullSizeCover = nil
+	i.fullCoverMu.Unlock()
+}
+
+// downscaleIfLarger caps an image's width and height to maxDim while preserving aspect ratio.
+func downscaleIfLarger(img image.Image, maxDim int) image.Image {
+	if img == nil || maxDim <= 0 {
+		return img
+	}
+	b := img.Bounds()
+	if b.Dx() <= maxDim && b.Dy() <= maxDim {
+		return img
+	}
+	return imaging.Fit(img, maxDim, maxDim, imaging.CatmullRom)
 }
 
 func (im *ImageManager) pruneOnDiskCache() {

@@ -136,7 +136,7 @@ type LocalPlaybackConfig struct {
 	InMemoryCacheSizeMB   int
 	Volume                int
 	EqualizerEnabled      bool
-	EqualizerType         string    // "ISO10Band" or "ISO15Band"
+	EqualizerType         string // "ISO10Band" or "ISO15Band"
 	EqualizerPreamp       float64
 	GraphicEqualizerBands []float64
 	ActiveEQPresetName    string // Name of currently selected EQ preset
@@ -272,7 +272,7 @@ func DefaultConfig(appVersionTag string) *Config {
 			// "auto" is the name to pass to MPV for autoselecting the output device
 			AudioDeviceName:       "auto",
 			AudioExclusive:        false,
-			InMemoryCacheSizeMB:   30,
+			InMemoryCacheSizeMB:   12,
 			Volume:                100,
 			EqualizerEnabled:      false,
 			EqualizerType:         "ISO15Band",
