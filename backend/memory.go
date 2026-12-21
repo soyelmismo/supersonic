@@ -15,7 +15,7 @@ const (
 	// DefaultGoMemLimitBytes sets a soft Go heap limit with generous headroom above
 	// the typical Fyne + Supersonic live heap (~85 MiB) so the runtime avoids GC
 	// thrashing while still capping runaway heap growth.
-	DefaultGoMemLimitBytes = 160 << 20 // 160 MiB
+	DefaultGoMemLimitBytes = 192 << 20 // 192 MiB
 
 	// DefaultMemoryReclaimInterval is how often free C heap pages are returned
 	// to the OS during long-running sessions. Go's own background scavenger
