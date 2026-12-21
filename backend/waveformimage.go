@@ -522,8 +522,10 @@ func newConverterCore() (*mpv.Mpv, error) {
 	// Options for HLS / network streaming handling
 	m.SetOptionString("force-seekable", "yes")
 	m.SetOptionString("cache", "yes")
-	m.SetOptionString("demuxer-max-bytes", "50MiB")
-	m.SetOptionString("demuxer-max-back-bytes", "10MiB")
+	m.SetOptionString("demuxer-max-bytes", "8MiB")
+	m.SetOptionString("demuxer-max-back-bytes", "1MiB")
+	m.SetOptionString("demuxer-donate-buffer", "no")
+	m.SetOptionString("cache-secs", "10")
 
 	if err := m.Initialize(); err != nil {
 		return nil, err
