@@ -276,11 +276,16 @@ func (a *NowPlayingPage) Save() SavedPage {
 	a.curRelatedID = ""
 	a.queue = nil
 	a.related = nil
-	if a.backgroundImgA != nil {
-		a.backgroundImgA.Image = nil
-	}
-	if a.backgroundImgB != nil {
-		a.backgroundImgB.Image = nil
+	if a.bgWrapper != nil {
+		if bm := a.bgWrapper.BgManager(); bm != nil {
+			bm.HideImages()
+			if bm.BackgroundImgA != nil {
+				bm.BackgroundImgA.Image = nil
+			}
+			if bm.BackgroundImgB != nil {
+				bm.BackgroundImgB.Image = nil
+			}
+		}
 	}
 	if a.card != nil {
 		a.card.SetCoverImage(nil)
