@@ -38,6 +38,10 @@ func main() {
 		flag.Usage()
 		return
 	}
+
+	// Ensure MALLOC_ARENA_MAX=2 is in the process environment before glibc/C++
+	// shared libraries allocate extra per-thread arenas (Linux only, no-op if set).
+	ensureMallocArenaMax()
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		if *backend.FlagPlayAlbum {
 			fmt.Scanln(&backend.PlayAlbumCLIArg)
