@@ -474,6 +474,18 @@ func newConverterCore() (*mpv.Mpv, error) {
 	m.SetOptionString("audio-display", "no")
 	m.SetOptionString("terminal", "no")
 	m.SetOptionString("idle", "yes")
+	// Disable all built-in and user Lua scripts (ytdl, osc, stats, console, etc.)
+	m.SetOptionString("load-scripts", "no")
+	m.SetOptionString("load-auto-profiles", "no")
+	m.SetOptionString("load-stats-overlay", "no")
+	m.SetOptionString("load-console", "no")
+	m.SetOptionString("load-select", "no")
+	m.SetOptionString("load-positioning", "no")
+	m.SetOptionString("load-commands", "no")
+	m.SetOptionString("load-context-menu", "no")
+	m.SetOptionString("osc", "no")
+	m.SetOptionString("osd-level", "0")
+	m.SetOptionString("ytdl", "no")
 	// Screensaver inhibition is meaningless for a silent, invisible
 	// conversion job.
 	m.SetOptionString("stop-screensaver", "no")
@@ -519,6 +531,7 @@ func (w *WaveformImageGenerator) convertToWav(ctx context.Context, id, inPath, o
 	// Only one conversion can run on the shared core at a time.
 	w.convertMu.Lock()
 	defer w.convertMu.Unlock()
+	defer trimPlatformMemory()
 
 	if w.aoReloadUnsupported {
 		// A previous job found that "ao-reload" (below) isn't supported by

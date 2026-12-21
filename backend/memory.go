@@ -10,12 +10,12 @@ import (
 const (
 	// DefaultGCPercent keeps Go heap growth modestly tighter than the default 100%
 	// without causing excessive GC CPU overhead during normal playback and UI updates.
-	DefaultGCPercent = 80
+	DefaultGCPercent = 55
 
 	// DefaultGoMemLimitBytes sets a soft Go heap limit with generous headroom above
 	// the typical Fyne + Supersonic live heap (~85 MiB) so the runtime avoids GC
 	// thrashing while still capping runaway heap growth.
-	DefaultGoMemLimitBytes = 192 << 20 // 192 MiB
+	DefaultGoMemLimitBytes = 135 << 20 // 135 MiB
 
 	// DefaultMemoryReclaimInterval is how often free C heap pages are returned
 	// to the OS during long-running sessions. Go's own background scavenger

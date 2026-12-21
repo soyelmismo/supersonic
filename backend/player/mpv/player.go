@@ -117,6 +117,12 @@ func (p *Player) Init(maxCacheMB int) error {
 		m.SetOptionString("osc", "no")
 		m.SetOptionString("osd-level", "0")
 		m.SetOptionString("load-auto-profiles", "no")
+		m.SetOptionString("load-stats-overlay", "no")
+		m.SetOptionString("load-console", "no")
+		m.SetOptionString("load-select", "no")
+		m.SetOptionString("load-positioning", "no")
+		m.SetOptionString("load-commands", "no")
+		m.SetOptionString("load-context-menu", "no")
 
 		// limit in-memory cache size and prevent mpv from hoarding large C buffers
 		maxBackMB := max(maxCacheMB/3, 1)
