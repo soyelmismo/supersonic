@@ -228,10 +228,42 @@ func NewGridViewFromState(state *GridViewState) *GridView {
 
 func (g *GridView) Clear() {
 	g.stateMutex.Lock()
-	defer g.stateMutex.Unlock()
 	g.cancelFetch()
+	cards := g.detachCardsLocked()
 	g.items = nil
+	g.iter = nil
 	g.done = true
+	g.highestShown = 0
+	g.stateMutex.Unlock()
+
+	clearGridViewCards(cards)
+}
+
+func (g *GridView) detachCardsLocked() []*GridViewItem {
+	if len(g.itemForIndex) == 0 {
+		return nil
+	}
+	cards := make([]*GridViewItem, 0, len(g.itemForIndex))
+	for _, card := range g.itemForIndex {
+		if card != nil {
+			cards = append(cards, card)
+		}
+	}
+	g.itemForIndex = make(map[int]*GridViewItem)
+	return cards
+}
+
+func clearGridViewCards(cards []*GridViewItem) {
+	for _, card := range cards {
+		card.ImgLoader.Load("")
+		card.NextUpdateModel = nil
+		card.model = nil
+		card.itemID = ""
+		card.secondaryIDs = nil
+		if card.Cover != nil {
+			card.Cover.SetImage(nil)
+		}
+	}
 }
 
 func (g *GridView) Reset(iter GridViewIterator) {
