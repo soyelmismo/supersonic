@@ -29,7 +29,7 @@ const (
 	maxArtistImageSize     = 600
 	maxFullSizeCoverDim    = 1000
 	cachedImageValidTime   = 24 * time.Hour
-	fullSizeCoverExpires   = 30 * time.Second
+	fullSizeCoverExpires   = 2 * time.Minute
 	thumbnailCacheMaxBytes = 12 * 1024 * 1024 // 12 MiB cap for decoded thumbnails
 
 	maxConcurrentServerFetches = 5
@@ -68,7 +68,7 @@ func NewImageManager(ctx context.Context, s *ServerManager, baseCacheDir string)
 			MinSize:    8,
 			MaxSize:    48,
 			MaxBytes:   thumbnailCacheMaxBytes,
-			DefaultTTL: 30 * time.Second,
+			DefaultTTL: 5 * time.Minute,
 		},
 		maxOnDiskCacheSizeBytes: defaultDiskCacheSizeBytes,
 		serverFetchSema:         make(chan any, maxConcurrentServerFetches),
@@ -78,7 +78,7 @@ func NewImageManager(ctx context.Context, s *ServerManager, baseCacheDir string)
 		i.clearFullSizeCoverIfExpired()
 		i.pruneOnDiskCache()
 	}
-	i.thumbnailCache.Init(ctx, 30*time.Second)
+	i.thumbnailCache.Init(ctx, 2*time.Minute)
 	return i
 }
 
