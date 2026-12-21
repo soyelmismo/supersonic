@@ -111,6 +111,12 @@ func (p *Player) Init(maxCacheMB int) error {
 		m.SetOptionString("prefetch-playlist", "yes")
 		m.SetOptionString("force-seekable", "yes")
 		m.SetOptionString("terminal", "no")
+		// disable built-in Lua scripts (ytdl, osc, stats, console, etc.) unused by audio-only playback
+		m.SetOptionString("load-scripts", "no")
+		m.SetOptionString("ytdl", "no")
+		m.SetOptionString("osc", "no")
+		m.SetOptionString("osd-level", "0")
+		m.SetOptionString("load-auto-profiles", "no")
 
 		// limit in-memory cache size and prevent mpv from hoarding large C buffers
 		maxBackMB := max(maxCacheMB/3, 1)
