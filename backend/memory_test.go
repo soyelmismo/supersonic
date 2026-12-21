@@ -28,17 +28,17 @@ func TestInitMemoryTuningDefaultsAndEnvPrecedence(t *testing.T) {
 	}
 
 	// When env vars are set, InitMemoryTuning must not override caller values.
-	debug.SetGCPercent(80)
-	debug.SetMemoryLimit(128 << 20)
-	t.Setenv("GOGC", "80")
-	t.Setenv("GOMEMLIMIT", "128MiB")
+	debug.SetGCPercent(120)
+	debug.SetMemoryLimit(256 << 20)
+	t.Setenv("GOGC", "120")
+	t.Setenv("GOMEMLIMIT", "256MiB")
 	InitMemoryTuning()
 
-	if got := debug.SetGCPercent(100); got != 80 {
-		t.Errorf("GCPercent overridden despite GOGC env: got %d, want 80", got)
+	if got := debug.SetGCPercent(100); got != 120 {
+		t.Errorf("GCPercent overridden despite GOGC env: got %d, want 120", got)
 	}
-	if got := debug.SetMemoryLimit(-1); got != 128<<20 {
-		t.Errorf("MemoryLimit overridden despite GOMEMLIMIT env: got %d, want %d", got, 128<<20)
+	if got := debug.SetMemoryLimit(-1); got != 256<<20 {
+		t.Errorf("MemoryLimit overridden despite GOMEMLIMIT env: got %d, want %d", got, 256<<20)
 	}
 }
 
